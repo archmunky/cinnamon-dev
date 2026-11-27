@@ -13,6 +13,18 @@ const SpcGeo = require('./spcgeo');
 const UUID = 'spc-outlook@archmunky';
 const DATA_URL = 'https://www.spc.noaa.gov/products/outlook/day1otlk_cat.nolyr.geojson';
 const PAGE_URL = 'https://www.spc.noaa.gov/products/outlook/day1otlk.html';
+const GEOIP_URL = 'https://ipinfo.io/json';   // {"loc": "lat,lon", "city": ..., "region": ...}
+
+const GEOCLUE_BUS = 'org.freedesktop.GeoClue2';
+const GEOCLUE_MANAGER = 'org.freedesktop.GeoClue2.Manager';
+const GEOCLUE_MANAGER_PATH = '/org/freedesktop/GeoClue2/Manager';
+const GEOCLUE_CLIENT = 'org.freedesktop.GeoClue2.Client';
+const GEOCLUE_DESKTOP_ID = 'cinnamon';
+// GClueAccuracyLevel: 4 city, 6 street, 8 exact. Street makes GeoClue scan Wi-Fi and ask BeaconDB,
+// which took ~20 s here and still fell back to IP (BeaconDB has no data nearby). City is IP-only, ~0.7 s.
+const GEOCLUE_ACCURACY = 4;
+// Level 4 answered in 0.8-10 s across runs, always ±26 km (same as ipinfo.io), so do not wait long.
+const GEOCLUE_TIMEOUT_MS = 3000;
 
 const ICON_NAME = 'weather-storm-symbolic';            // none / TSTM–ENH
 const ICON_SEVERE = 'weather-severe-alert-symbolic';    // MDT and HIGH
@@ -45,6 +57,67 @@ function logError(msg) {
     global.logError(`[${UUID}] ${msg}`);
 }
 
+// ---- GeoClue over D-Bus (no Geoclue typelib needed) -------------------------
+
+function gcCall(path, iface, method, params, replyType) {
+    return new Promise((resolve, reject) => {
+        Gio.DBus.system.call(GEOCLUE_BUS, path, iface, method, params,
+            replyType ? new GLib.VariantType(replyType) : null,
+            Gio.DBusCallFlags.NONE, 5000, null, (conn, res) => {
+                try {
+                    resolve(conn.call_finish(res));
+                } catch (e) {
+                    reject(e);
+                }
+            });
+    });
+}
+
+function gcSetProp(path, name, variant) {
+    return gcCall(path, 'org.freedesktop.DBus.Properties', 'Set',
+        new GLib.Variant('(ssv)', [GEOCLUE_CLIENT, name, variant]), null);
+}
+
+// Resolves {lat, lon, accuracy (m), desc} from the first LocationUpdated signal,
+// or rejects on any D-Bus error / refusal / timeout. Always deletes its client.
+async function geoclueLocate(timeoutMs) {
+    const [clientPath] = (await gcCall(GEOCLUE_MANAGER_PATH, GEOCLUE_MANAGER, 'CreateClient',
+        null, '(o)')).deepUnpack();
+    let subId = 0, timerId = 0;
+    try {
+        await gcSetProp(clientPath, 'DesktopId', new GLib.Variant('s', GEOCLUE_DESKTOP_ID));
+        await gcSetProp(clientPath, 'RequestedAccuracyLevel', new GLib.Variant('u', GEOCLUE_ACCURACY));
+
+        const locPath = await new Promise((resolve, reject) => {
+            subId = Gio.DBus.system.signal_subscribe(null, GEOCLUE_CLIENT, 'LocationUpdated',
+                clientPath, null, Gio.DBusSignalFlags.NONE,
+                (conn, sender, path, iface, signal, params) => resolve(params.deepUnpack()[1]));
+            timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, timeoutMs, () => {
+                timerId = 0;
+                reject(new Error(`no fix within ${timeoutMs / 1000} s`));
+                return GLib.SOURCE_REMOVE;
+            });
+            // Start fails with AccessDenied if the agent/config refuses us.
+            gcCall(clientPath, GEOCLUE_CLIENT, 'Start', null, null).catch(reject);
+        });
+
+        const [props] = (await gcCall(locPath, 'org.freedesktop.DBus.Properties', 'GetAll',
+            new GLib.Variant('(s)', ['org.freedesktop.GeoClue2.Location']), '(a{sv})')).recursiveUnpack();
+        if (!Number.isFinite(props.Latitude) || !Number.isFinite(props.Longitude))
+            throw new Error('location object has no coordinates');
+        return { lat: props.Latitude, lon: props.Longitude, accuracy: props.Accuracy,
+                 desc: props.Description || 'GeoClue' };
+    } finally {
+        if (timerId)
+            GLib.source_remove(timerId);
+        if (subId)
+            Gio.DBus.system.signal_unsubscribe(subId);
+        // Deleting the client also stops it; ignore errors (daemon may be gone).
+        gcCall(GEOCLUE_MANAGER_PATH, GEOCLUE_MANAGER, 'DeleteClient',
+            new GLib.Variant('(o)', [clientPath]), null).catch(() => {});
+    }
+}
+
 function fmtTime(dt) {
     return dt ? dt.to_local().format(TIME_FMT) : '?';
 }
@@ -72,6 +145,7 @@ class SpcOutlookApplet extends Applet.TextIconApplet {
         this.settings.bind('display-mode', 'displayMode', this._render);
         this.settings.bind('show-none-label', 'showNoneLabel', this._render);
         this.settings.bind('test-point', 'testPoint', this._onTestPointChanged);
+        this.settings.setValue('detecting', false);   // clear a flag left by a restart mid-detect
 
         this._buildMenu(orientation);
         this._render();
@@ -192,6 +266,61 @@ class SpcOutlookApplet extends Applet.TextIconApplet {
         this._render();     // reclassify from cached data; no refetch needed
     }
 
+    // Settings button callback (settings-schema "detect-location"): GeoClue first,
+    // ipinfo.io if GeoClue is missing, refuses, or doesn't answer in time.
+    async detectLocation() {
+        if (this._locating)
+            return;
+        this._locating = true;
+        // The settings dialog swaps the button for a "Detecting location…" label while
+        // this is true (schema "dependency"). It re-reads the file ~2 s after a change.
+        this.settings.setValue('detecting', true);
+        try {
+            let loc;
+            try {
+                loc = await geoclueLocate(GEOCLUE_TIMEOUT_MS);
+                log(`GeoClue location: ${loc.desc}, accuracy ${Math.round(loc.accuracy)} m`);
+            } catch (e) {
+                log(`GeoClue unavailable (${e.message}); falling back to ${GEOIP_URL}`);
+                loc = await this._ipLocate();
+                log(`IP location: ${loc.desc}`);
+            }
+            if (this._removed)
+                return;
+            const round = (v) => Math.round(v * 100) / 100;   // matches schema step 0.01
+            this.settings.setValue('latitude', round(loc.lat));
+            this.settings.setValue('longitude', round(loc.lon));
+            this._onLocationChanged();   // setValue() doesn't fire the bind callback
+        } catch (e) {
+            logError(`location lookup failed: ${e.message}`);
+        } finally {
+            this._locating = false;
+            if (!this._removed)
+                this.settings.setValue('detecting', false);
+        }
+    }
+
+    _ipLocate() {
+        return new Promise((resolve, reject) => {
+            const message = Soup.Message.new('GET', GEOIP_URL);
+            this._session.send_and_read_async(message, GLib.PRIORITY_DEFAULT, null, (session, result) => {
+                try {
+                    const bytes = session.send_and_read_finish(result);
+                    const status = message.get_status();
+                    if (status !== Soup.Status.OK)
+                        throw new Error(`HTTP ${status}`);
+                    const info = JSON.parse(new TextDecoder().decode(bytes.get_data()));
+                    const [lat, lon] = String(info.loc || '').split(',').map(Number);
+                    if (!Number.isFinite(lat) || !Number.isFinite(lon))
+                        throw new Error(`no location in response: ${info.loc}`);
+                    resolve({ lat, lon, desc: `${info.city || '?'}, ${info.region || '?'}` });
+                } catch (e) {
+                    reject(e);
+                }
+            });
+        });
+    }
+
     _onTestPointChanged() {
         const tp = this._testPoint();
         log(tp ? `TEST MODE on: ${tp.name}` : 'TEST MODE off');
@@ -307,6 +436,7 @@ class SpcOutlookApplet extends Applet.TextIconApplet {
     // ---- teardown ----------------------------------------------------------
 
     on_applet_removed_from_panel() {
+        this._removed = true;   // a pending detectLocation() must not touch finalized settings
         if (this._timerId) {
             GLib.source_remove(this._timerId);
             this._timerId = 0;

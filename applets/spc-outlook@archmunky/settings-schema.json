@@ -23,6 +23,22 @@
         "description": "Longitude",
         "tooltip": "Decimal degrees, negative west (default: West Lafayette, IN)"
     },
+    "detect-location": {
+        "type": "button",
+        "description": "Detect my location",
+        "callback": "detectLocation",
+        "dependency": "!detecting",
+        "tooltip": "Fill in latitude/longitude using GeoClue (system location service). If GeoClue is unavailable or doesn't answer within 3 seconds, uses your public IP address via ipinfo.io instead (city-level; a VPN gives the VPN's location)."
+    },
+    "detecting-label": {
+        "type": "label",
+        "description": "Detecting location…",
+        "dependency": "detecting"
+    },
+    "detecting": {
+        "type": "generic",
+        "default": false
+    },
     "head-behavior": {
         "type": "header",
         "description": "Behavior"

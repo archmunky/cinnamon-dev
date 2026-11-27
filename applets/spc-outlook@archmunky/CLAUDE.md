@@ -26,7 +26,20 @@ rather than relying on memory. Cinnamon's current state is what matters.
   test via `imports.spcgeo`. Both loaders export only top-level `var`/`function`
   declarations, so keep public symbols declared that way (not `const`/`let`).
 - `settings-schema.json`: `latitude`, `longitude`, `refresh-interval` (min), `display-mode` (`both|label|icon`),
-  `show-none-label` (switch), `test-point`.
+  `show-none-label` (switch), `test-point`, and a `detect-location` button that calls the applet's
+  `detectLocation()`. It asks GeoClue first, using raw D-Bus via Gio because the Geoclue GI typelib isn't
+  installed. It uses DesktopId `cinnamon`, accuracy level 4 (city), and waits 3 s. If that fails it uses IP
+  geolocation (`https://ipinfo.io/json`, `loc` field). The user's GeoClue uses BeaconDB for Wi‑Fi lookups;
+  coverage is thin, so it returns "ipf fallback" (±25 km).
+  Timings measured 2026-11-26: level 6 (street) took ~20 s and still returned the IP fallback. Level 4 took
+  0.8–10 s across runs (it still scans Wi‑Fi), with the same accuracy as ipinfo.io, so the wait is capped at 3 s.
+  Revisit both if BeaconDB gains Wi‑Fi coverage near the user.
+- While detecting, the applet sets the hidden `detecting` setting (`generic` type) to true. The dialog's
+  `dependency` swaps the button (`!detecting`) for the label `detecting-label` (`detecting`). xlet-settings
+  re-reads the file 2 s after a change (`JSONSettingsHandler.on_file_changed`), so the swap appears late, and a
+  lookup shorter than 2 s may never show it.
+- Authorization is not a problem: GeoClue accepts DesktopId `cinnamon` and `Start` succeeds immediately.
+  The early 10 s timeouts happened because level 6 is slow, not because access was denied.
 - `tests/classify-test.js`: run `cjs tests/classify-test.js`. Fixtures are in `tests/fixtures/`.
 
 ## SPC GeoJSON facts (verified against real files)
@@ -61,3 +74,7 @@ rather than relying on memory. Cinnamon's current state is what matters.
 - `settings.setValue()` from code does **not** fire the `bind()` callback. Call the handler yourself
   (e.g. `a._onTestPointChanged()`). Editing `~/.config/cinnamon/spices/.../<id>.json` directly is not picked up.
 - Reload: `dbus-send ... org.Cinnamon.LookingGlass.ReloadExtension string:'spc-outlook@archmunky' string:'APPLET'`.
+- Once (2026-11-26), that reload stopped the old instance without starting a new one, and logged nothing.
+  `org.Cinnamon.ReloadXlet` brought it back. `install.sh` now checks the running count against
+  `enabled-applets` and retries with ReloadXlet. Don't fix this by removing and re-adding the applet: that
+  makes a new instance id with default settings.
