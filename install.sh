@@ -4,7 +4,8 @@
 # titlebar override gtk.css (dark teal titlebars, used by both variants) for theme-mode-sync,
 # which applies it only while a Qogir-Netscape theme is selected. Existing installs are replaced.
 # The cursors are skipped if the system already provides them (e.g. Linux Mint).
-# Also installs theme-mode-sync to ~/.local/bin, starts it, and adds it to autostart.
+# Also installs the YaruClassic icon themes (every icons/YaruClassic* folder), and
+# installs theme-mode-sync to ~/.local/bin, starts it, and adds it to autostart.
 set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,6 +24,19 @@ required=("$CURSOR_SRC/index.theme" "$CSS_SRC" "$SYNC_SRC")
 for name in "${NAMES[@]}"; do
     required+=("$SRC_DIR/themes/$name/index.theme" "$SRC_DIR/icons/$name/index.theme")
 done
+
+# Every YaruClassic color variant in the repo (base, -dark, -<color>, -<color>-dark).
+shopt -s nullglob
+YARU_SRCS=("$SRC_DIR"/icons/YaruClassic*/)
+shopt -u nullglob
+if (( ${#YARU_SRCS[@]} == 0 )); then
+    echo "No icons/YaruClassic* folders found; run this from the cinnamon-dev repo." >&2
+    exit 1
+fi
+for src in "${YARU_SRCS[@]}"; do
+    required+=("${src%/}/index.theme")
+done
+
 for path in "${required[@]}"; do
     if [[ ! -f "$path" ]]; then
         echo "Missing $path; run this from the cinnamon-dev repo." >&2
@@ -39,14 +53,29 @@ install_dir() {
     echo "Installed $(basename "$src") to $dest"
 }
 
+# Install an icon theme to ~/.icons and refresh its cache so the new icons show
+# up without a re-login.
+install_icon_theme() {
+    local src="$1" dest="$HOME/.icons/$(basename "$1")"
+    install_dir "$src" "$dest"
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -f -q "$dest" || true
+    fi
+}
+
 for name in "${NAMES[@]}"; do
     install_dir "$SRC_DIR/themes/$name" "$HOME/.themes/$name"
-    install_dir "$SRC_DIR/icons/$name" "$HOME/.icons/$name"
-    # Refresh the icon cache so the new icons show up without a re-login.
-    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-        gtk-update-icon-cache -f -q "$HOME/.icons/$name" || true
-    fi
+    install_icon_theme "$SRC_DIR/icons/$name"
 done
+
+# YaruClassic inherits from Humanity, and a few of its icons are symlinks into
+# /usr/share/icons/Humanity, so warn if that theme is missing.
+for src in "${YARU_SRCS[@]}"; do
+    install_icon_theme "${src%/}"
+done
+if [[ ! -f /usr/share/icons/Humanity/index.theme ]]; then
+    echo "Warning: Humanity icon theme not found in /usr/share/icons; YaruClassic will be missing some icons (install humanity-icon-theme)." >&2
+fi
 
 # Skip the cursors if the distro already ships them (e.g. Linux Mint puts
 # Bibata in /usr/share/icons).
@@ -146,3 +175,4 @@ if [[ -f "$VSCODE_LOCAL" ]]; then
 fi
 
 echo "Done. Select Qogir-Netscape-Dark or Qogir-Netscape-Light in Themes (and restart running apps) if it isn't already active."
+echo "The YaruClassic icon themes are available under Themes > Icons."
