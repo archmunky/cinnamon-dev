@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Install the Qogir-Netscape-Dark and Qogir-Netscape-Light GTK/Cinnamon themes, their
 # icon themes and the Bibata-Modern-Classic cursors for the current user, then copy the
-# titlebar override gtk.css (dark teal titlebars, used by both variants) into the GTK 3
-# and GTK 4 user config folders. Existing installs and gtk.css files are replaced.
+# titlebar override gtk.css (dark teal titlebars, used by both variants) for theme-mode-sync,
+# which applies it only while a Qogir-Netscape theme is selected. Existing installs are replaced.
 # The cursors are skipped if the system already provides them (e.g. Linux Mint).
-# Also copies theme-mode-sync to ~/.local/bin (not started; see below).
+# Also installs theme-mode-sync to ~/.local/bin, starts it, and adds it to autostart.
 set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -68,19 +68,40 @@ else
     install_dir "$CURSOR_SRC" "$CURSOR_DEST"
 fi
 
-for gtk in gtk-3.0 gtk-4.0; do
-    mkdir -p "$CONFIG_DIR/$gtk"
-    cp -f "$CSS_SRC" "$CONFIG_DIR/$gtk/gtk.css"
-    echo "Copied gtk.css to $CONFIG_DIR/$gtk/gtk.css"
-done
+# theme-mode-sync keeps dark mode and the titlebar override in line with the chosen
+# theme: it adds gtk.css to ~/.config/gtk-{3,4}.0 for Qogir-Netscape-* themes and
+# removes it for others. It reads the override from a fixed location.
+DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
+OVERRIDE_DEST="$DATA_DIR/theme-mode-sync/gtk.css"
+mkdir -p "$(dirname "$OVERRIDE_DEST")"
+cp -f "$CSS_SRC" "$OVERRIDE_DEST"
+echo "Installed titlebar override to $OVERRIDE_DEST"
 
-# Install the dark-mode helper (sets color-scheme and GTK 3 prefer-dark to match the
-# chosen theme). It is only copied, not started: run `theme-mode-sync --once` after
-# switching themes.
 SYNC_DEST="$HOME/.local/bin/theme-mode-sync"
 mkdir -p "$(dirname "$SYNC_DEST")"
 install -m 755 "$SYNC_SRC" "$SYNC_DEST"
-echo "Installed theme-mode-sync to $SYNC_DEST (run 'theme-mode-sync --once' after switching themes)"
+echo "Installed theme-mode-sync to $SYNC_DEST"
+
+# Start it at every login so theme switches are followed automatically.
+AUTOSTART="$CONFIG_DIR/autostart/theme-mode-sync.desktop"
+mkdir -p "$(dirname "$AUTOSTART")"
+cat > "$AUTOSTART" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Theme mode sync
+Comment=Match dark mode and Qogir-Netscape titlebars to the chosen theme
+Exec=$SYNC_DEST
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+EOF
+echo "Added $AUTOSTART (starts theme-mode-sync at login)"
+
+# Apply the current theme now, and start the watcher for this session. If one is
+# already running, the new copy sees its lock and exits. (An already-running copy
+# keeps the old script until next login.)
+"$SYNC_DEST" --once
+nohup "$SYNC_DEST" >/dev/null 2>&1 &
+echo "Started theme-mode-sync for this session"
 
 # Let VS Code open folders: make sure a user copy of its desktop file exists
 # and that its MimeType line includes inode/directory.
