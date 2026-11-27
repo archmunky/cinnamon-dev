@@ -9,6 +9,7 @@ const AccountsService = imports.gi.AccountsService;
 const GnomeSession = imports.misc.gnomeSession;
 const ScreenSaver = imports.misc.screenSaver;
 const Settings = imports.ui.settings;
+const { restartCinnamon } = imports.ui.main; // Main
 
 class CinnamonUserEnhancedApplet extends Applet.TextIconApplet {
     constructor(orientation, panel_height, instance_id) {
@@ -32,33 +33,124 @@ class CinnamonUserEnhancedApplet extends Applet.TextIconApplet {
         this.settings.bind("display-icon", "disp_icon", this._updateFace);
         this.settings.bind("display-name", "disp_name", this._updateLabel);
 
+        /*** System Details ***/
+        let item = new PopupMenu.PopupIconMenuItem(_("System Details"), "help-about-symbolic", St.IconType.SYMBOLIC);
+        item.connect('activate', Lang.bind(this, function() {
+            Util.spawnCommandLine("cinnamon-settings info");
+        }));
+        this.menu.addMenuItem(item);
+        
         /*** User Details ***/
-        let item = new PopupMenu.PopupIconMenuItem(_("User Details"), "user-info", St.IconType.SYMBOLIC);
+        item = new PopupMenu.PopupIconMenuItem(_("User Details"), "user-info", St.IconType.FULLCOLOR);
         item.connect('activate', Lang.bind(this, function() {
             Util.spawnCommandLine("cinnamon-settings user");
         }));
         this.menu.addMenuItem(item);
 
+        // ----------------------------------------------------------------------------------------------------------
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        // ----------------------------------------------------------------------------------------------------------
 
-        /*** System Monitor ***/
-        item = new PopupMenu.PopupIconMenuItem(_("System Monitor"), "utilities-system-monitor", St.IconType.SYMBOLIC);
-        item.connect('activate', Lang.bind(this, function() {
-            Util.spawnCommandLine("gnome-system-monitor");
-        }));
-        this.menu.addMenuItem(item);
-
-        /*** System Preferences ***/
-        item = new PopupMenu.PopupIconMenuItem(_("System Settings"), "preferences-system", St.IconType.SYMBOLIC);
+        /*** System Settings ***/
+        item = new PopupMenu.PopupIconMenuItem(_("System Settings"), "preferences-system", St.IconType.FULLCOLOR);
         item.connect('activate', Lang.bind(this, function() {
             Util.spawnCommandLine("cinnamon-settings");
         }));
         this.menu.addMenuItem(item);
 
+        /*** System Monitor ***/
+        item = new PopupMenu.PopupIconMenuItem(_("System Monitor"), "utilities-system-monitor", St.IconType.FULLCOLOR);
+        item.connect('activate', Lang.bind(this, function() {
+            Util.spawnCommandLine("gnome-system-monitor");
+        }));
+        this.menu.addMenuItem(item);
+
+        // ----------------------------------------------------------------------------------------------------------
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        // ----------------------------------------------------------------------------------------------------------
+
+        /*** App Store - Gnome Software ***/
+        item = new PopupMenu.PopupIconMenuItem(_("App Store"), "system-software-install", St.IconType.FULLCOLOR);
+        item.connect('activate', Lang.bind(this, function() {
+            Util.spawnCommandLine("mintinstall");
+        }));
+        this.menu.addMenuItem(item);
+
+        // ----------------------------------------------------------------------------------------------------------
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        // ----------------------------------------------------------------------------------------------------------
+
+        /*** Force Kill (need to figure out Wayland) ***/
+        item = new PopupMenu.PopupIconMenuItem(_("Force Kill (x11)"), "process-stop", St.IconType.FULLCOLOR);
+        item.connect('activate', Lang.bind(this, function() {
+            //Util.spawnCommandLine("xkill");
+            GLib.spawn_command_line_async('xkill');
+        }));
+        this.menu.addMenuItem(item);
+
+        /*** Restart Cinnamon ***/
+        item = new PopupMenu.PopupIconMenuItem(_("Restart Cinnamon"), "system-restart", St.IconType.FULLCOLOR);
+        item.connect('activate', Lang.bind(this, function() {
+            restartCinnamon(true);
+        }));
+        this.menu.addMenuItem(item);
+        
+        // ----------------------------------------------------------------------------------------------------------
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        // ----------------------------------------------------------------------------------------------------------
+        
+        /*** Suspend ***/
+        item = new PopupMenu.PopupIconMenuItem(_("Sleep / Suspend"), "pause", St.IconType.FULLCOLOR);
+        item.connect('activate', Lang.bind(this, function() {
+        //    this._session.LogoutRemote(0);
+            Util.spawnCommandLine("systemctl suspend -i");
+        }));
+        this.menu.addMenuItem(item);
+
+        /*** Shutdown/Restart ***/
+        item = new PopupMenu.PopupIconMenuItem(_("Shutdown / Restart"), "system-shutdown", St.IconType.FULLCOLOR);
+        item.connect('activate', Lang.bind(this, function() {
+            this._session.ShutdownRemote();
+        }));
+        this.menu.addMenuItem(item);
+
+        // ----------------------------------------------------------------------------------------------------------
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        // ----------------------------------------------------------------------------------------------------------
+
+        // /*** Switch User ***/
+        // let lockdown_settings = new Gio.Settings({ schema_id: 'org.cinnamon.desktop.lockdown' });
+        // if (!lockdown_settings.get_boolean('disable-user-switching')) {
+        //     if (GLib.getenv("XDG_SEAT_PATH")) {
+        //         // LightDM
+        //         item = new PopupMenu.PopupIconMenuItem(_("Switch User"), "system-switch-user", St.IconType.FULLCOLOR);
+        //         item.connect('activate', Lang.bind(this, function() {
+        //             Util.spawnCommandLine("cinnamon-screensaver-command --lock");
+        //             Util.spawnCommandLine("dm-tool switch-to-greeter");
+        //         }));
+        //         this.menu.addMenuItem(item);
+        //     }
+        //     else if (GLib.file_test("/usr/bin/mdmflexiserver", GLib.FileTest.EXISTS)) {
+        //         // MDM
+        //         item = new PopupMenu.PopupIconMenuItem(_("Switch User"), "system-switch-user", St.IconType.FULLCOLOR);
+        //         item.connect('activate', Lang.bind(this, function() {
+        //             Util.spawnCommandLine("mdmflexiserver");
+        //         }));
+        //         this.menu.addMenuItem(item);
+        //     }
+        //     else if (GLib.file_test("/usr/bin/gdmflexiserver", GLib.FileTest.EXISTS)) {
+        //         // GDM
+        //         item = new PopupMenu.PopupIconMenuItem(_("Switch User"), "system-switch-user", St.IconType.FULLCOLOR);
+        //         item.connect('activate', Lang.bind(this, function() {
+        //             Util.spawnCommandLine("cinnamon-screensaver-command --lock");
+        //             Util.spawnCommandLine("gdmflexiserver");
+        //         }));
+        //         this.menu.addMenuItem(item);
+        //     }
+        // }
 
         /*** Lock Screen ***/
-        item = new PopupMenu.PopupIconMenuItem(_("Lock Screen"), "system-lock-screen", St.IconType.SYMBOLIC);
+        item = new PopupMenu.PopupIconMenuItem(_("Lock Screen"), "system-lock-screen", St.IconType.FULLCOLOR);
         item.connect('activate', Lang.bind(this, function() {
             let screensaver_settings = new Gio.Settings({ schema_id: "org.cinnamon.desktop.screensaver" });
             let screensaver_dialog = Gio.file_new_for_path("/usr/bin/cinnamon-screensaver-command");
@@ -76,61 +168,13 @@ class CinnamonUserEnhancedApplet extends Applet.TextIconApplet {
         }));
         this.menu.addMenuItem(item);
 
-        /*** Switch User ***/
-        let lockdown_settings = new Gio.Settings({ schema_id: 'org.cinnamon.desktop.lockdown' });
-        if (!lockdown_settings.get_boolean('disable-user-switching')) {
-            if (GLib.getenv("XDG_SEAT_PATH")) {
-                // LightDM
-                item = new PopupMenu.PopupIconMenuItem(_("Switch User"), "system-switch-user", St.IconType.SYMBOLIC);
-                item.connect('activate', Lang.bind(this, function() {
-                    Util.spawnCommandLine("cinnamon-screensaver-command --lock");
-                    Util.spawnCommandLine("dm-tool switch-to-greeter");
-                }));
-                this.menu.addMenuItem(item);
-            }
-            else if (GLib.file_test("/usr/bin/mdmflexiserver", GLib.FileTest.EXISTS)) {
-                // MDM
-                item = new PopupMenu.PopupIconMenuItem(_("Switch User"), "system-switch-user", St.IconType.SYMBOLIC);
-                item.connect('activate', Lang.bind(this, function() {
-                    Util.spawnCommandLine("mdmflexiserver");
-                }));
-                this.menu.addMenuItem(item);
-            }
-            else if (GLib.file_test("/usr/bin/gdmflexiserver", GLib.FileTest.EXISTS)) {
-                // GDM
-                item = new PopupMenu.PopupIconMenuItem(_("Switch User"), "system-switch-user", St.IconType.SYMBOLIC);
-                item.connect('activate', Lang.bind(this, function() {
-                    Util.spawnCommandLine("cinnamon-screensaver-command --lock");
-                    Util.spawnCommandLine("gdmflexiserver");
-                }));
-                this.menu.addMenuItem(item);
-            }
-        }
-
-        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-
         /*** Logout ***/
-        item = new PopupMenu.PopupIconMenuItem(_("Log Out..."), "system-log-out", St.IconType.SYMBOLIC);
+        item = new PopupMenu.PopupIconMenuItem(_("Log Out..."), "system-log-out", St.IconType.FULLCOLOR);
         item.connect('activate', Lang.bind(this, function() {
             this._session.LogoutRemote(0);
         }));
         this.menu.addMenuItem(item);
-
-        /*** Suspend ***/
-        item = new PopupMenu.PopupIconMenuItem(_("Suspend..."), "pause", St.IconType.SYMBOLIC);
-        item.connect('activate', Lang.bind(this, function() {
-        //    this._session.LogoutRemote(0);
-            Util.spawnCommandLine("systemctl suspend -i");
-        }));
-        this.menu.addMenuItem(item);
-
-        /*** Shutdown/Restart ***/
-        item = new PopupMenu.PopupIconMenuItem(_("Power Off..."), "system-shutdown", St.IconType.SYMBOLIC);
-        item.connect('activate', Lang.bind(this, function() {
-            this._session.ShutdownRemote();
-        }));
-        this.menu.addMenuItem(item);
-
+        
         this._user = AccountsService.UserManager.get_default().get_user(GLib.get_user_name());
         this._userLoadedId = this._user.connect('notify::is-loaded', Lang.bind(this, this._onUserChanged));
         this._userChangedId = this._user.connect('changed', Lang.bind(this, this._onUserChanged));
