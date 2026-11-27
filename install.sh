@@ -4,7 +4,8 @@
 # titlebar override gtk.css (dark teal titlebars, used by both variants) for theme-mode-sync,
 # which applies it only while a Qogir-Netscape theme is selected. Existing installs are replaced.
 # The cursors are skipped if the system already provides them (e.g. Linux Mint).
-# Also installs the YaruClassic icon themes (every icons/YaruClassic* folder), and
+# Also installs the YaruClassic icon themes (every icons/YaruClassic* folder, including
+# the full-color weather icons in YaruClassic/scalable/status), and
 # installs theme-mode-sync to ~/.local/bin, starts it, and adds it to autostart.
 set -euo pipefail
 
@@ -68,8 +69,10 @@ for name in "${NAMES[@]}"; do
     install_icon_theme "$SRC_DIR/icons/$name"
 done
 
-# YaruClassic inherits from Humanity, and a few of its icons are symlinks into
-# /usr/share/icons/Humanity, so warn if that theme is missing.
+# YaruClassic inherits from Humanity for icons it doesn't ship, so warn if that
+# theme is missing. Its full-color weather icons (used by the weather@mockturtl
+# applet with symbolic icons off) are vendored in YaruClassic/scalable/status,
+# so they don't depend on Humanity.
 for src in "${YARU_SRCS[@]}"; do
     install_icon_theme "${src%/}"
 done
