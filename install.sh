@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
 # Install the Qogir-Netscape-Dark and Qogir-Netscape-Light GTK/Cinnamon themes, their
-# icon themes and the Bibata-Modern-Classic cursors for the current user, then copy the
-# titlebar override gtk.css (dark teal titlebars, used by both variants) for theme-mode-sync,
-# which applies it only while a Qogir-Netscape theme is selected. Existing installs are replaced.
+# icon themes and the Bibata-Modern-Classic cursors for the current user. Existing installs
+# are replaced.
 # The cursors are skipped if the system already provides them (e.g. Linux Mint).
 # Also installs the YaruClassic icon themes (every icons/YaruClassic* folder, including
-# the full-color weather icons in YaruClassic/scalable/status), and
-# installs theme-mode-sync to ~/.local/bin, starts it, and adds it to autostart.
+# the full-color weather icons in YaruClassic/scalable/status), and installs show_colors
+# (accent-colored panel/titlebars on demand) to ~/.local/bin. An older theme-mode-sync
+# install (watcher, autostart entry, titlebar override) is removed.
 set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NAMES=(Qogir-Netscape-Dark Qogir-Netscape-Light)
 
-CSS_SRC="$SRC_DIR/themes/gtk.css"
-SYNC_SRC="$SRC_DIR/themes/theme-mode-sync.sh"
+COLORS_SRC="$SRC_DIR/themes/show_colors.sh"
 
 CURSOR="Bibata-Modern-Classic"
 CURSOR_SRC="$SRC_DIR/icons/$CURSOR"
@@ -21,7 +20,7 @@ CURSOR_SRC="$SRC_DIR/icons/$CURSOR"
 CURSOR_DEST="$HOME/.icons/$CURSOR"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 
-required=("$CURSOR_SRC/index.theme" "$CSS_SRC" "$SYNC_SRC")
+required=("$CURSOR_SRC/index.theme" "$COLORS_SRC")
 for name in "${NAMES[@]}"; do
     required+=("$SRC_DIR/themes/$name/index.theme" "$SRC_DIR/icons/$name/index.theme")
 done
@@ -46,22 +45,37 @@ for path in "${required[@]}"; do
 done
 
 # Replace whole folders so files removed from the repo don't linger.
+# The new copy is built beside the old one and swapped in with two renames, so the
+# folder is never missing or half-copied while it's in use (e.g. an applet looking up
+# icons mid-install would otherwise fall back to its "missing" icon until it refreshes).
+# An optional command is run on the staged copy before the swap.
 install_dir() {
-    local src="$1" dest="$2"
-    mkdir -p "$(dirname "$dest")"
-    rm -rf "$dest"
-    cp -a "$src" "$dest"
+    local src="$1" dest="$2" prepare="${3:-}"
+    local parent base new old
+    parent="$(dirname "$dest")"
+    base="$(basename "$dest")"
+    new="$parent/.$base.new"
+    old="$parent/.$base.old"
+    mkdir -p "$parent"
+    rm -rf "$new" "$old"   # leftovers from an interrupted run
+    cp -a "$src" "$new"
+    if [[ -n $prepare ]]; then "$prepare" "$new"; fi
+    if [[ -e $dest ]]; then mv -T "$dest" "$old"; fi
+    mv -T "$new" "$dest"
+    rm -rf "$old"
     echo "Installed $(basename "$src") to $dest"
 }
 
 # Install an icon theme to ~/.icons and refresh its cache so the new icons show
 # up without a re-login.
-install_icon_theme() {
-    local src="$1" dest="$HOME/.icons/$(basename "$1")"
-    install_dir "$src" "$dest"
+update_icon_cache() {
     if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-        gtk-update-icon-cache -f -q "$dest" || true
+        gtk-update-icon-cache -f -q "$1" || true
     fi
+}
+
+install_icon_theme() {
+    install_dir "$1" "$HOME/.icons/$(basename "$1")" update_icon_cache
 }
 
 for name in "${NAMES[@]}"; do
@@ -100,40 +114,35 @@ else
     install_dir "$CURSOR_SRC" "$CURSOR_DEST"
 fi
 
-# theme-mode-sync keeps dark mode and the titlebar override in line with the chosen
-# theme: it adds gtk.css to ~/.config/gtk-{3,4}.0 for Qogir-Netscape-* themes and
-# removes it for others. It reads the override from a fixed location.
-DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
-OVERRIDE_DEST="$DATA_DIR/theme-mode-sync/gtk.css"
-mkdir -p "$(dirname "$OVERRIDE_DEST")"
-cp -f "$CSS_SRC" "$OVERRIDE_DEST"
-echo "Installed titlebar override to $OVERRIDE_DEST"
-
-SYNC_DEST="$HOME/.local/bin/theme-mode-sync"
-mkdir -p "$(dirname "$SYNC_DEST")"
-install -m 755 "$SYNC_SRC" "$SYNC_DEST"
-echo "Installed theme-mode-sync to $SYNC_DEST"
-
-# Start it at every login so theme switches are followed automatically.
-AUTOSTART="$CONFIG_DIR/autostart/theme-mode-sync.desktop"
-mkdir -p "$(dirname "$AUTOSTART")"
-cat > "$AUTOSTART" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Theme mode sync
-Comment=Match dark mode and Qogir-Netscape titlebars to the chosen theme
-Exec=$SYNC_DEST
-X-GNOME-Autostart-enabled=true
-NoDisplay=true
+# show_colors replaces theme-mode-sync: remove the old watcher, its autostart entry and
+# the teal titlebar override it put in ~/.config/gtk-{3,4}.0/gtk.css.
+OLD_SYNC_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/theme-mode-sync"
+pkill -f "$HOME/.local/bin/theme-mode-sync" 2>/dev/null || true
+rm -f "$HOME/.local/bin/theme-mode-sync" "$CONFIG_DIR/autostart/theme-mode-sync.desktop"
+if [[ -f $OLD_SYNC_DIR/gtk.css ]]; then
+    for gtk in gtk-3.0 gtk-4.0; do
+        python3 - "$CONFIG_DIR/$gtk/gtk.css" "$OLD_SYNC_DIR/gtk.css" <<'EOF'
+import os, sys
+css_path, src_path = sys.argv[1:3]
+block = open(src_path, encoding="utf-8").read().strip()
+css = open(css_path, encoding="utf-8").read() if os.path.exists(css_path) else ""
+if block in css:
+    rest = css.replace(block, "", 1).strip()
+    if rest:
+        open(css_path, "w", encoding="utf-8").write(rest + "\n")
+    else:
+        os.remove(css_path)
 EOF
-echo "Added $AUTOSTART (starts theme-mode-sync at login)"
+    done
+    rm -f "$OLD_SYNC_DIR/gtk.css"
+    rmdir "$OLD_SYNC_DIR" 2>/dev/null || true
+    echo "Removed the old theme-mode-sync watcher and titlebar override"
+fi
 
-# Apply the current theme now, and start the watcher for this session. If one is
-# already running, the new copy sees its lock and exits. (An already-running copy
-# keeps the old script until next login.)
-"$SYNC_DEST" --once
-nohup "$SYNC_DEST" >/dev/null 2>&1 &
-echo "Started theme-mode-sync for this session"
+COLORS_DEST="$HOME/.local/bin/show_colors.sh"
+mkdir -p "$(dirname "$COLORS_DEST")"
+install -m 755 "$COLORS_SRC" "$COLORS_DEST"
+echo "Installed show_colors to $COLORS_DEST (run it with -h for options)"
 
 # Let VS Code open folders: make sure a user copy of its desktop file exists
 # and that its MimeType line includes inode/directory.
@@ -177,5 +186,4 @@ if [[ -f "$VSCODE_LOCAL" ]]; then
     fi
 fi
 
-echo "Done. Select Qogir-Netscape-Dark or Qogir-Netscape-Light in Themes (and restart running apps) if it isn't already active."
 echo "The YaruClassic icon themes are available under Themes > Icons."
