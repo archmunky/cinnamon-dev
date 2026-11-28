@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
 # show_colors: color the Cinnamon panel and/or GTK titlebars with the current theme's
-# accent color, or put them back to the theme's own colors.
+# accent color (or a color from the wallpaper), or put them back to the theme's own colors.
 #
 #   show_colors.sh -n               both back to normal (no accent color)
 #   show_colors.sh -b               both set to the accent color
 #   show_colors.sh -p yes|no        panel: accent color / normal
 #   show_colors.sh -t yes|no        titlebars: accent color / normal
 #   (-p and -t can be given together, e.g. -p yes -t no)
+#   add -w [N] to use the wallpaper's Nth most common color instead (default 1),
+#   e.g. -b -w or -b -w 2; the colors to choose from are listed when it runs
+#   add -d [PCT] to darken the color by PCT percent (default 20), e.g. -b -w 2 -d 30
 #
 # The accent color is the active GTK theme's theme_selected_bg_color (falling back to
 # selected_bg_color, accent_bg_color or accent_color), read from its gtk-3.0/gtk.css.
+# With -w the wallpaper is reduced to 8 colors, near-black, near-white and greyish ones
+# are dropped (unless nothing else is left), and the rest are ranked by how much of the
+# image they cover: -w 1 is the most common, -w 2 the next, and so on.
+# -d scales the color's red, green and blue toward black, so -d 20 keeps 80% of each.
+# The text on the panel and titlebars is white or near-black, whichever has the higher
+# contrast (WCAG) against the final color.
 #
 # Titlebars: a marked block in ~/.config/gtk-3.0/gtk.css and ~/.config/gtk-4.0/gtk.css.
 #   Cinnamon's window manager draws most titlebars from these, but GTK reads them only
@@ -28,7 +37,7 @@ THEME_DIRS=("$HOME/.themes" "$DATA_DIR/themes" /usr/local/share/themes /usr/shar
 COPY_MARKER=".show_colors-copy"   # marks a ~/.themes copy this script made
 
 usage() {
-    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
     exit "${1:-0}"
 }
 
@@ -77,11 +86,64 @@ sys.exit(1)
 EOF
 }
 
-# text_color #rrggbb: white or near-black, whichever reads better on that background.
+# wallpaper_color N: print the Nth most common usable color in the current wallpaper as
+# #rrggbb, and list all the choices on stderr.
+wallpaper_color() {
+    local uri path
+    uri=$(gsettings get org.cinnamon.desktop.background picture-uri | tr -d "'")
+    [[ -n $uri ]] || die "no wallpaper is set"
+    path=$(python3 -c 'import sys, urllib.parse as u; p = u.urlparse(sys.argv[1]); print(u.unquote(p.path) if p.scheme in ("file", "") else "")' "$uri")
+    [[ -n $path && -f $path ]] || die "can't find the wallpaper file ($uri)"
+    python3 - "$path" "$1" <<'EOF' || exit 1
+import colorsys, sys
+from PIL import Image
+path, n = sys.argv[1], int(sys.argv[2])
+try:
+    im = Image.open(path).convert("RGB")
+except OSError as e:
+    sys.exit(f"show_colors: couldn't read the wallpaper: {e}")
+im.thumbnail((200, 200))
+q = im.quantize(8, method=Image.Quantize.MEDIANCUT)
+pal = q.getpalette()
+total = q.width * q.height
+colors = [(tuple(pal[i * 3:i * 3 + 3]), count / total)
+          for count, i in sorted(q.getcolors(), reverse=True)]
+
+def usable(rgb):
+    _, light, sat = colorsys.rgb_to_hls(*(c / 255 for c in rgb))
+    return 0.15 <= light <= 0.85 and sat >= 0.25
+
+choices = [c for c in colors if usable(c[0])] or colors[:1]
+hexes = ["#%02x%02x%02x" % rgb for rgb, _ in choices]
+listing = "  ".join(f"{i}: {h} ({share:.0%})" for i, (h, (_, share)) in enumerate(zip(hexes, choices), 1))
+print(f"Wallpaper colors  {listing}", file=sys.stderr)
+if n > len(choices):
+    sys.exit(f"show_colors: -w {n}: this wallpaper only has {len(choices)} usable color(s)")
+print(hexes[n - 1])
+EOF
+}
+
+# darken #rrggbb PCT: scale the color toward black by PCT percent.
+darken() {
+    local hex=${1#\#} keep=$((100 - $2))
+    printf '#%02x%02x%02x\n' $((16#${hex:0:2} * keep / 100)) \
+        $((16#${hex:2:2} * keep / 100)) $((16#${hex:4:2} * keep / 100))
+}
+
+# text_color #rrggbb: white or near-black (#1a1a1a), whichever has the higher WCAG
+# contrast ratio against that background.
 text_color() {
-    local hex=${1#\#} r g b
-    r=$((16#${hex:0:2})) g=$((16#${hex:2:2})) b=$((16#${hex:4:2}))
-    if (( r * 299 + g * 587 + b * 114 > 150000 )); then echo "#1a1a1a"; else echo "#ffffff"; fi
+    python3 -c '
+import sys
+def lum(h):
+    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    c = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+bg = lum(sys.argv[1])
+white = (1.05) / (bg + 0.05)
+dark = (bg + 0.05) / (lum("#1a1a1a") + 0.05)
+print("#ffffff" if white >= dark else "#1a1a1a")
+' "$1"
 }
 
 # set_block FILE ID [CONTENT]: replace the "show_colors:ID" block in FILE with CONTENT,
@@ -185,7 +247,7 @@ panel() {   # panel yes|no
     if [[ $1 == yes ]]; then echo "Panel: $ACCENT"; else echo "Panel: theme default"; fi
 }
 
-PANEL="" TITLE="" NORMAL=0 BOTH=0 RESTART=0
+PANEL="" TITLE="" NORMAL=0 BOTH=0 WALLPAPER=0 WALLPAPER_N=1 DARKEN=0 RESTART=0
 yesno() {
     case ${1,,} in
         yes|y) echo yes ;;
@@ -193,10 +255,29 @@ yesno() {
         *) echo "show_colors: -$2 takes yes or no, not '$1'" >&2; usage 1 ;;
     esac
 }
-while getopts ":nbp:t:h" opt; do
+# opt_number: if the next argument is a number, print it and skip over it, so options
+# like -w and -d can take an optional number (getopts can't do that itself).
+# Called without $( ) so the OPTIND change sticks; the value is left in OPTNUM.
+opt_number() {
+    OPTNUM=""
+    if [[ ${!OPTIND:-} =~ ^[0-9]+$ ]]; then
+        OPTNUM=$((10#${!OPTIND})); OPTIND=$((OPTIND + 1))
+    fi
+}
+while getopts ":nbwdp:t:h" opt; do
     case $opt in
         n) NORMAL=1 ;;
         b) BOTH=1 ;;
+        w)  WALLPAPER=1; opt_number "$@"
+            if [[ -n $OPTNUM ]]; then
+                (( OPTNUM >= 1 )) || { echo "show_colors: -w takes a number from 1 up" >&2; usage 1; }
+                WALLPAPER_N=$OPTNUM
+            fi ;;
+        d)  DARKEN=20; opt_number "$@"
+            if [[ -n $OPTNUM ]]; then
+                (( OPTNUM >= 1 && OPTNUM <= 90 )) || { echo "show_colors: -d takes a percentage from 1 to 90" >&2; usage 1; }
+                DARKEN=$OPTNUM
+            fi ;;
         p) PANEL=$(yesno "$OPTARG" p) ;;
         t) TITLE=$(yesno "$OPTARG" t) ;;
         h) usage 0 ;;
@@ -216,7 +297,13 @@ if (( BOTH )); then PANEL=yes TITLE=yes; fi
 
 ACCENT=""
 if [[ $PANEL == yes || $TITLE == yes ]]; then
-    ACCENT=$(accent_color)
+    if (( WALLPAPER )); then ACCENT=$(wallpaper_color "$WALLPAPER_N"); else ACCENT=$(accent_color); fi
+    if (( DARKEN )); then
+        echo "Darkened $ACCENT by $DARKEN%"
+        ACCENT=$(darken "$ACCENT" "$DARKEN")
+    fi
+elif (( WALLPAPER || DARKEN )); then
+    echo "show_colors: -w and -d only apply when setting a color (-b, -p yes or -t yes)" >&2; usage 1
 fi
 
 [[ -z $TITLE ]] || titlebars "$TITLE"
