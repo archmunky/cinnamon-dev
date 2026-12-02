@@ -33,7 +33,7 @@ fi
 
 # How many copies of this applet are on panels (entries in enabled-applets).
 expected_instances() {
-    gsettings get org.cinnamon enabled-applets 2>/dev/null | grep -o ":$UUID:" | wc -l
+    { gsettings get org.cinnamon enabled-applets 2>/dev/null | grep -o ":$UUID:" || true; } | wc -l
 }
 
 # How many copies Cinnamon is actually running; empty if it can't be asked.
