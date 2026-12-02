@@ -1,0 +1,7 @@
+{
+    "panelText": {
+        "type": "entry",
+        "description": "Panel text",
+        "default": "Settings"
+    }
+}

@@ -1,7 +1,8 @@
 {
-    "description": "Access user account details, lock screen, switch users, logout or shutdown the computer", 
-    "uuid": "user-enhanced@archmunky", 
+    "description": "Access user account details, lock screen, switch users, logout or shutdown the computer",
+    "uuid": "user-enhanced@archmunky",
     "name": "User Applet Enhanced",
+    "version": "1.0.0",
     "icon": "cs-user",
     "max-instances": -1
 }

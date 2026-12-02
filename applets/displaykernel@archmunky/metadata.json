@@ -1,6 +1,7 @@
 {
     "uuid": "displaykernel@archmunky",
     "name": "DisplayKernel",
+    "version": "1.0.0",
     "description": "Shows the currently running kernel",
     "icon": "utilities-terminal"
 }

@@ -1,0 +1,18 @@
+{
+	"symbol": {
+		"type": "entry",
+		"default": "AMD",
+		"description": "Stock symbol to monitor",
+		"tooltip": "Enter the symbol of the stock you want to monitor"
+	},
+	"refreshInterval": {
+		"type": "spinbutton",
+		"default": 15,
+		"min": 15,
+		"max": 360,
+		"units": "minutes",
+		"step": 15,
+		"description": "Update interval",
+		"tooltip": "If you add multiple stock applets, be sure to increase this value to keep from requesting data from Yahoo too often"
+	}
+}

@@ -1,6 +1,7 @@
 {
     "uuid": "usgs-level@archmunky",
     "name": "USGS Level",
+    "version": "1.0.0",
     "description": "Monitor the water site levels via USGS",
     "icon": "kayak"
 }

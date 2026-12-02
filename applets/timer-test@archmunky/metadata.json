@@ -1,6 +1,7 @@
 {
     "uuid": "timer-test@archmunky",
     "name": "Timer Testing",
+    "version": "1.0.0",
     "description": "Figure out why my timers aren't working",
     "icon": "stock_alarm"
 }
