@@ -1,8 +1,8 @@
 {
     "uuid": "stock-single@archmunky",
     "name": "Stock Tracker Panel",
-    "version": "1.0.0",
-    "description": "Displays current stock price for a given stock",
+    "version": "2.0.0",
+    "description": "Shows the current price and daily change for one stock",
     "icon": "blank",
     "max-instances": 5
 }

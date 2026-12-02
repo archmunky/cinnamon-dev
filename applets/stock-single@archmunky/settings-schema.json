@@ -1,18 +1,30 @@
 {
-	"stock-symbol": {
-		"type": "entry",
-		"default": "AMD",
-		"description": "Stock symbol to monitor",
-		"tooltip": "Enter the symbol of the stock you want to monitor"
-	},
-	"refresh-interval": {
-		"type": "spinbutton",
-		"default": 15,
-		"min": 15,
-		"max": 360,
-		"units": "minutes",
-		"step": 15,
-		"description": "Update interval",
-		"tooltip": "If you add multiple stock applets, be sure to increase this value to keep from requesting data from Yahoo too often"
-	}
+    "stock-symbol": {
+        "type": "entry",
+        "default": "RKLB",
+        "description": "Stock symbol to monitor",
+        "tooltip": "Yahoo Finance symbol, e.g. AMD, BRK-B, RY.TO, ^GSPC, BTC-USD"
+    },
+    "refresh-interval": {
+        "type": "spinbutton",
+        "default": 15,
+        "min": 1,
+        "max": 360,
+        "step": 1,
+        "units": "minutes",
+        "description": "Update interval",
+        "tooltip": "How often to fetch prices from Yahoo Finance"
+    },
+    "show-percent": {
+        "type": "switch",
+        "default": false,
+        "description": "Show change as a percentage",
+        "tooltip": "Show the day's change in percent instead of currency. The tooltip and menu always show both."
+    },
+    "colorize": {
+        "type": "switch",
+        "default": true,
+        "description": "Colour the change green/red",
+        "tooltip": "Colour the change green when up and red when down"
+    }
 }

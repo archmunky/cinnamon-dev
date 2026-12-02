@@ -1,8 +1,8 @@
 {
     "uuid": "stocks@archmunky",
     "name": "Stocks Panel",
-    "version": "1.0.0",
-    "description": "Displays current stock price for a given stock",
+    "version": "2.0.0",
+    "description": "Shows current prices and daily change for a list of stocks",
     "icon": "blank",
     "max-instances": 10
 }
