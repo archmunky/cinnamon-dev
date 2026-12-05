@@ -144,6 +144,7 @@ class SpcOutlookApplet extends Applet.TextIconApplet {
         this.settings.bind('refresh-interval', 'refreshInterval', this._restartTimer);
         this.settings.bind('display-mode', 'displayMode', this._render);
         this.settings.bind('show-none-label', 'showNoneLabel', this._render);
+        this.settings.bind('spell-out-labels', 'spellOut', this._render);
         this.settings.bind('test-point', 'testPoint', this._onTestPointChanged);
         this.settings.setValue('detecting', false);   // clear a flag left by a restart mid-detect
 
@@ -363,13 +364,13 @@ class SpcOutlookApplet extends Applet.TextIconApplet {
             label = this._error ? '?' : '…';
             status = this._error ? 'No data (fetch failed)' : 'Loading…';
         } else if (!feature) {
-            // None: white checkmark-in-circle, plus "NONE" unless turned off or in icon-only mode
+            // None: white checkmark-in-circle, plus "NONE" ("None" if spelled out) unless turned off or in icon-only mode
             // (and "?" if stale).
             showIcon = true;
             iconName = ICON_NO_RISK;
             color = NO_RISK_COLOR;
             const showNone = this.showNoneLabel && (this.displayMode || 'both') !== 'icon';
-            label = (showNone ? 'NONE' : '') + (stale ? '?' : '');
+            label = (showNone ? (this.spellOut ? 'None' : 'NONE') : '') + (stale ? '?' : '');
             status = 'No thunderstorm risk';
         } else {
             const dn = Number(feature.properties.DN);
@@ -382,7 +383,7 @@ class SpcOutlookApplet extends Applet.TextIconApplet {
 
             const mode = this.displayMode || 'both';
             showIcon = mode !== 'label';
-            label = mode === 'icon' ? '' : cat.label;
+            label = mode === 'icon' ? '' : (this.spellOut && cat.word ? cat.word : cat.label);
             if (stale)
                 label += '?';
         }

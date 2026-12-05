@@ -26,7 +26,8 @@ rather than relying on memory. Cinnamon's current state is what matters.
   test via `imports.spcgeo`. Both loaders export only top-level `var`/`function`
   declarations, so keep public symbols declared that way (not `const`/`let`).
 - `settings-schema.json`: `latitude`, `longitude`, `refresh-interval` (min), `display-mode` (`both|label|icon`),
-  `show-none-label` (switch), `test-point`, and a `detect-location` button that calls the applet's
+  `show-none-label` (switch), `spell-out-labels` (switch: panel shows `CATEGORIES[dn].word`, e.g. `Marginal`,
+  and `None` instead of `MRGL`/`NONE`), `test-point`, and a `detect-location` button that calls the applet's
   `detectLocation()`. It asks GeoClue first, using raw D-Bus via Gio because the Geoclue GI typelib isn't
   installed. It uses DesktopId `cinnamon`, accuracy level 4 (city), and waits 3 s. If that fails it uses IP
   geolocation (`https://ipinfo.io/json`, `loc` field). The user's GeoClue uses BeaconDB for Wi‑Fi lookups;

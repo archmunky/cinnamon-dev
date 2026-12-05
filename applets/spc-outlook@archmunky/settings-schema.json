@@ -70,6 +70,12 @@
         "description": "Show NONE when there is no risk",
         "tooltip": "Show the text NONE next to the checkmark when your location has no thunderstorm risk. Turn off for icon only."
     },
+    "spell-out-labels": {
+        "type": "switch",
+        "default": false,
+        "description": "Spell out risk names",
+        "tooltip": "Show full words in the panel (Thunderstorms, Marginal, Slight, Enhanced, Moderate, High, None) instead of SPC's abbreviations (TSTM, MRGL, SLGT, ENH, MDT, HIGH, NONE)."
+    },
     "head-testing": {
         "type": "header",
         "description": "Testing"

@@ -11,12 +11,12 @@ const GLib = imports.gi.GLib;
 // `fill` is SPC's lighter shading color (used for the panel label/icon,
 // readable on dark panels); `stroke` is the darker outline color.
 var CATEGORIES = {
-    2: { label: 'TSTM', name: 'General Thunderstorms Risk', fill: '#C1E9C1', stroke: '#55BB55' },
-    3: { label: 'MRGL', name: 'Marginal Risk',              fill: '#66A366', stroke: '#005500' },
-    4: { label: 'SLGT', name: 'Slight Risk',                fill: '#FFE066', stroke: '#DDAA00' },
-    5: { label: 'ENH',  name: 'Enhanced Risk',              fill: '#FFA366', stroke: '#FF6600' },
-    6: { label: 'MDT',  name: 'Moderate Risk',              fill: '#E06666', stroke: '#CC0000' },
-    8: { label: 'HIGH', name: 'High Risk',                  fill: '#EE99EE', stroke: '#CC00CC' },
+    2: { label: 'TSTM', word: 'Thunderstorms', name: 'General Thunderstorms Risk', fill: '#C1E9C1', stroke: '#55BB55' },
+    3: { label: 'MRGL', word: 'Marginal',      name: 'Marginal Risk',              fill: '#66A366', stroke: '#005500' },
+    4: { label: 'SLGT', word: 'Slight',        name: 'Slight Risk',                fill: '#FFE066', stroke: '#DDAA00' },
+    5: { label: 'ENH',  word: 'Enhanced',      name: 'Enhanced Risk',              fill: '#FFA366', stroke: '#FF6600' },
+    6: { label: 'MDT',  word: 'Moderate',      name: 'Moderate Risk',              fill: '#E06666', stroke: '#CC0000' },
+    8: { label: 'HIGH', word: 'High',          name: 'High Risk',                  fill: '#EE99EE', stroke: '#CC00CC' },
 };
 
 // Even-odd ray cast. `ring` is an array of [lon, lat] positions.

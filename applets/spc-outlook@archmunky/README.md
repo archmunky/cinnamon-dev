@@ -7,6 +7,7 @@ outlook** risk for one location, colored with SPC's category colors.
 |---|---|
 | dim grey checkmark-in-circle, no text | No thunderstorm risk at your location |
 | `TSTM` `MRGL` `SLGT` `ENH` `MDT` `HIGH` (colored) | Highest risk category containing your point |
+| `Thunderstorms` `Marginal` `Slight` `Enhanced` `Moderate` `High` | Same, with **Spell out risk names** turned on |
 | `SLGT?` (dimmed) | Last fetch failed or the outlook expired; still showing last good value |
 | `?` | No data yet and the fetch failed |
 | `…` | First fetch in progress |
